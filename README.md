@@ -122,7 +122,9 @@ your own browser:
    [`tools/lae_bookmarklet.js`](tools/lae_bookmarklet.js).
 2. **Every `invoke update`** checks what is missing (`quiniela.io.lae`): the next ticket (none
    saved, or the saved one already closed) and the season's draws (no file, or the draw of a
-   closed ticket missing a day and a half after its deadline, when its matches are over). If
+   closed ticket missing a day and a half after its deadline, when its matches are over: the
+   archived tickets of `data/lae/public/` too, and any gap in the jornadas before the next
+   ticket's, since v0.22.3). If
    something is missing, it **opens the LAE pages in your browser** and waits: **click the
    Quiniela bookmark** on each page. On the results page (this URL, one per season, 1 August to
    31 July) it saves the season's draws; on the betting page, the next ticket.
@@ -1976,6 +1978,7 @@ version in `pyproject.toml`:
 
 | Tag | Models | Notes |
 |---|---|---|
+| [`v0.22.3`](https://github.com/jmquintana79/quiniela/releases/tag/v0.22.3) | As v0.22.0 | **Missing LAE draws are always found**: `invoke update` checks the draws of every archived ticket already played (not only the saved next one) and any gap in the jornadas before the next ticket's, so saving a newer ticket no longer hides the draws still to save. |
 | [`v0.22.2`](https://github.com/jmquintana79/quiniela/releases/tag/v0.22.2) | As v0.22.0 | **Glossary for newcomers**: every model and ticket explained from scratch (how it works and what it is based on), and a new group of basic concepts (quiniela, LAE, odds, bookmakers and their margin, Dixon-Coles, Poisson, pi-ratings, Elo, ordered logistic regression, log-linear pool, backtest, reductions and the data sources) shown on every page that uses them. |
 | [`v0.22.1`](https://github.com/jmquintana79/quiniela/releases/tag/v0.22.1) | As v0.22.0 | **Dashboards in Spanish**: every text they show (templates, `base.js` and its glossary, and the model, ticket, metric and strategy names, messages and legends that reach them from Python), with Spanish number and date formats; file names and page titles unchanged. The price table of every ticket is back in `current.html`, and the glossary covers every model metric, match and jornada metric, KPI and table column. |
 | [`v0.22.0`](https://github.com/jmquintana79/quiniela/releases/tag/v0.22.0) | v1 head-to-head, v2 Dixon-Coles (independent), **v3 Dixon-Coles + market + public picks**, v4 pi-ratings (independent), v1F public picks, v2F pi-ratings and v3F pi-ratings with shots on target (Liga F), v1N national-team Elo, v1C club Elo, Pleno al 15 v1P (Dixon-Coles) and v2P (market), tickets **v3+v3F** (single), v3+v3F·D2, v3+v3F·D, v3+v3F·R and v3+v3F·B (v3+v3F·E in the backtest), market reference | **v3 without odds mixes v2 and v4** (normalised geometric mean, equal weights: log-loss 1.0174 against 1.0215 for v2 on the backtest, never worse in any season). **v3+v3F·B tries the official reductions** (1st to 4th within 50 €; picks one in 5% of the draws, +56 € in the euro backtest). **Which ticket to bet with**: `metrics.html` ranks the tickets by the euro backtest (rule: the best return per euro unless another wins steadily; today ·R, 49% back). **Every dashboard explained**: a short muted explanation per section and table and a glossary of its models, tickets, metrics and abbreviations (`GLOSSARY` in `base.js`); `metrics.html`, `current.html` and `evaluation.html` simplified. |

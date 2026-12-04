@@ -5,7 +5,9 @@ never downloaded by a script. ``invoke update`` does everything else:
 
 1. :func:`missing_lae` decides what is missing: the next ticket (no saved
    ``upcoming.json``, or the saved one already closed) and the draws of the
-   season (no file yet, or a closed ticket whose jornada is not among them).
+   season (no file yet, a closed ticket whose jornada is not among them, the
+   archived ones in ``data/lae/public/`` included, or a gap in the jornadas
+   before the next ticket's).
 2. :func:`fetch_lae` opens those LAE pages in your own browser and waits:
    one click on the **Quiniela bookmark** (``tools/lae_bookmarklet.js``,
    installed once from ``dashboards/bookmarklet.html``) on each page saves its
@@ -30,10 +32,21 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
+from typing import TYPE_CHECKING
+
 import pandas as pd
 
 from quiniela.config import DASHBOARDS_DIR, LAE_DIR, ROOT_DIR
-from quiniela.data.prizes import MADRID, UPCOMING_FILE, load_draws, load_upcoming
+from quiniela.data.prizes import (
+    MADRID,
+    UPCOMING_FILE,
+    load_draws,
+    load_upcoming,
+    load_upcoming_file,
+)
+
+if TYPE_CHECKING:
+    from quiniela.data.prizes import UpcomingTicket
 
 logger = logging.getLogger(__name__)
 
@@ -109,14 +122,61 @@ def missing_lae(lae_dir: Path = LAE_DIR, now: datetime | None = None) -> LaeNeed
     if not (lae_dir / f"lae_{start}-{(start + 1) % 100:02d}.json").exists():
         needs.results.append(start)
         needs.reasons.append(f"no draws saved for {start}-{(start + 1) % 100:02d}")
-    elif ticket is not None and ticket.closes + RESULTS_AFTER < now_ts:
-        draws = load_draws(lae_dir)
-        season = f"{season_start(ticket.closes)}-{(season_start(ticket.closes) + 1) % 100:02d}"
-        played = draws[(draws["season"] == season) & (draws["jornada"] == ticket.jornada)]
-        if played.empty:
-            needs.results.append(season_start(ticket.closes))
-            needs.reasons.append(f"the draw of jornada {ticket.jornada} is not saved")
+    else:
+        missing = _missing_draws(lae_dir, ticket, now_ts)
+        if missing:
+            seasons = sorted({season for season, _ in missing})
+            needs.results.extend(int(season[:4]) for season in seasons)
+            jornadas = ", ".join(str(jornada) for _, jornada in sorted(missing))
+            plural = "s" if len(missing) > 1 else ""
+            needs.reasons.append(f"the draw{plural} of jornada{plural} {jornadas} not saved")
     return needs
+
+
+def _missing_draws(
+    lae_dir: Path, ticket: "UpcomingTicket | None", now: pd.Timestamp
+) -> list[tuple[str, int]]:
+    """Jornadas already played whose draw is not saved.
+
+    Not only the saved next ticket: once a newer ticket is saved, the older ones
+    are only in the archive (``public/``), so their draws are checked there too
+    (they were lost when the next ticket was saved before the draws). A jornada
+    with no saved ticket at all is found as a gap: every jornada two or more
+    before the next ticket's has been drawn.
+
+    Args:
+        lae_dir: Folder with the saved LAE files.
+        ticket: The saved next ticket, if any.
+        now: Reference time (Madrid).
+
+    Returns:
+        ``(season, jornada)`` of every missing draw, e.g. ``("2026-27", 25)``.
+    """
+    archive = sorted((lae_dir / "public").glob("*.json")) if (lae_dir / "public").exists() else []
+    tickets = [t for t in (load_upcoming_file(path) for path in archive) if t is not None]
+    if ticket is not None:
+        tickets.append(ticket)
+    # A few old draws have no jornada number: they cannot be matched, and need not be
+    draws = load_draws(lae_dir).dropna(subset=["jornada"])
+    saved = set(zip(draws["season"], draws["jornada"].astype(int), strict=True))
+
+    def season_of(day: pd.Timestamp) -> str:
+        start = season_start(day)
+        return f"{start}-{(start + 1) % 100:02d}"
+
+    missing = {
+        (season_of(t.closes), int(t.jornada))
+        for t in tickets
+        if t.closes + RESULTS_AFTER < now and (season_of(t.closes), int(t.jornada)) not in saved
+    }
+    if ticket is not None:
+        # Gaps: jornadas of the next ticket's season up to two before it (the one just
+        # before may still be on), drawn but not saved
+        season = season_of(ticket.closes)
+        played = [j for s, j in saved if s == season]
+        first = max(played) + 1 if played else 1
+        missing |= {(season, j) for j in range(first, int(ticket.jornada) - 1)}
+    return sorted(missing)
 
 
 def _valid_upcoming(path: Path) -> int | None:

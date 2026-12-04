@@ -44,6 +44,36 @@ def test_missing_ticket_and_draw(tmp_path: Path) -> None:
     assert lae.missing_lae(tmp_path, just_closed).results == []
 
 
+def test_missing_draw_of_an_archived_ticket(tmp_path: Path) -> None:
+    # Ticket 21 was archived and a newer one (22) is saved, still open: the draw of 21 is
+    # missing all the same (it used to be checked only while 21 was the saved ticket)
+    (tmp_path / "public").mkdir()
+    _upcoming_file(tmp_path / "public")
+    (tmp_path / "public" / "upcoming.json").rename(tmp_path / "public" / "2026-27_j21.json")
+    _upcoming_file(tmp_path, closes="21/11/2026 - 14:00")
+    content = json.loads((tmp_path / "upcoming.json").read_text())
+    content["jornada"] = 22
+    (tmp_path / "upcoming.json").write_text(json.dumps(content))
+    _season_file(tmp_path, [19, 20])
+    needs = lae.missing_lae(tmp_path, AFTER_DRAW)
+    assert not needs.upcoming and needs.results == [2026]
+    assert needs.reasons == ["the draw of jornada 21 not saved"]
+    _season_file(tmp_path, [19, 20, 21])
+    assert not lae.missing_lae(tmp_path, AFTER_DRAW).any
+
+
+def test_missing_draws_as_a_gap(tmp_path: Path) -> None:
+    # The next ticket is 24 and the draws end at 20: 21 and 22 were drawn (23 may be on)
+    _upcoming_file(tmp_path, closes="28/11/2026 - 14:00")
+    content = json.loads((tmp_path / "upcoming.json").read_text())
+    content["jornada"] = 24
+    (tmp_path / "upcoming.json").write_text(json.dumps(content))
+    _season_file(tmp_path, [19, 20])
+    needs = lae.missing_lae(tmp_path, AFTER_DRAW)
+    assert needs.results == [2026]
+    assert needs.reasons == ["the draws of jornadas 21, 22 not saved"]
+
+
 def test_collect_downloads(tmp_path: Path) -> None:
     downloads, lae_dir = tmp_path / "Downloads", tmp_path / "lae"
     downloads.mkdir()
